@@ -145,7 +145,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="tabs">
       <button id="tabCode" class="active" type="button">رمز EasyGo</button>
       <button id="tabDirect" type="button">رابط مباشر</button>
-      <button id="tabSub" type="button">اشتراك</button>
+      <button id="tabSub" type="button">آيفون</button>
     </div>
     <div class="qr" id="qrBox"></div>
     <div class="hint" id="qrHint"></div>
@@ -194,6 +194,9 @@ function ago(iso){
 }
 // EasyGo code = "EG-" + the subscription token (last path part of subUrl). The app turns it
 // back into the subscription URL itself, so customers never see a hostname.
+// iPhone apps (Hiddify...) cannot read EasyGo codes: they get a plain subscription URL on a host
+// that does not show the domain (server IPv6 via sslip.io, reachable from China).
+function iphoneUrlOf(u){ const m = /\/s\/([0-9a-f]{32})\/?$/i.exec(u.subUrl || ""); return m ? "https://2a01-4f8-c013-a78--1.sslip.io/s/" + m[1].toLowerCase() : ""; }
 function codeOf(u){ const m = /\/s\/([0-9a-f]{32})\/?$/i.exec(u.subUrl || ""); return m ? "EG-" + m[1].toLowerCase() : ""; }
 async function copyText(text, okMsg){
   try { await navigator.clipboard.writeText(text); toast(okMsg || "تم النسخ"); }
@@ -331,15 +334,15 @@ async function act(id, action){
 // ----- QR -----
 let qrUser = null, qrMode = "code";
 function drawQR(){
-  const text = qrMode === "code" ? codeOf(qrUser) : qrMode === "direct" ? qrUser.link : qrUser.subUrl;
+  const text = qrMode === "code" ? codeOf(qrUser) : qrMode === "direct" ? qrUser.link : iphoneUrlOf(qrUser);
   const q = qrcode(0, "M"); q.addData(text); q.make();
   $("qrBox").innerHTML = q.createImgTag(8, 8);
   $("qrLink").textContent = text;
   $("qrHint").textContent = qrMode === "code"
     ? "للزبائن: في تطبيق EasyGo اضغط ＋ ثم امسح هذا الرمز أو الصقه. لا يظهر فيه أي عنوان للسيرفر."
     : qrMode === "direct"
-    ? "للاستعمال الشخصي فقط (فيه عنوان السيرفر): NekoBox وv2rayNG والآيفون (Shadowrocket / Streisand)."
-    : "للاستعمال الشخصي فقط (فيه عنوان السيرفر): للتطبيقات الأخرى التي تدعم الاشتراك.";
+    ? "للاستعمال الشخصي فقط: سيرفر واحد (🇩🇪 DE ⚡) لتطبيقات أندرويد الأخرى."
+    : "للآيفون: ثبّت تطبيق Hiddify ثم اضغط ＋ وامسح هذا الـ QR أو الصق الرابط. أضِفه أول مرة على بيانات الهاتف (4G/5G) لا على Wi-Fi الفندق.";
   $("tabCode").classList.toggle("active", qrMode === "code");
   $("tabDirect").classList.toggle("active", qrMode === "direct");
   $("tabSub").classList.toggle("active", qrMode === "sub");
