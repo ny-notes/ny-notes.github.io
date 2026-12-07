@@ -119,7 +119,25 @@ details summary::-webkit-details-marker{display:none}
 select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
 .field{margin-top:10px}
 .field label{font-size:13px;color:var(--muted);display:block;margin-bottom:5px}
+/* subscriptions */
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.picks button{padding:6px 11px;font-size:13px;border-radius:999px}
+.picks button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.picks input{width:90px;padding:6px 10px;font-size:13px;border-radius:999px}
+.check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;cursor:pointer}
+.check input{width:18px;height:18px;margin:0}
+.badge.exp{background:var(--danger-soft);color:var(--danger)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.plan{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;max-width:520px}
+.plan .lbl{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:6px}
+.bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:999px}
+.bar i.warn{background:var(--warn)} .bar i.bad{background:var(--danger)}
+.summary{font-size:13px;color:var(--muted);margin-top:12px;padding:8px 10px;background:var(--bg);border-radius:8px}
+.audit{max-height:55vh;overflow:auto;margin-top:8px;font-size:13px}
+.audit div{padding:6px 0;border-bottom:1px solid var(--line)}
 @media (max-width:680px){
+  .plan{grid-template-columns:1fr}
   .kv{grid-template-columns:repeat(2,1fr)}
   .stats{grid-template-columns:repeat(2,1fr)}
   .user{grid-template-columns:1fr}
@@ -135,7 +153,7 @@ select{font:inherit;color:var(--text);background:var(--card);border:1px solid va
   <div id="loginView" class="card login hidden">
     <h1>Yash Panel</h1>
     <p>أدخل كلمة المرور للمتابعة</p>
-    <label for="tokenInput">كلمة المرور (Admin token)</label>
+    <label for="tokenInput">كلمة المرور</label>
     <input id="tokenInput" type="password" autocomplete="current-password" dir="ltr">
     <div class="err" id="loginErr"></div>
     <button class="primary" id="loginBtn" style="width:100%;justify-content:center;margin-top:6px">دخول</button>
@@ -150,6 +168,8 @@ select{font:inherit;color:var(--text);background:var(--card);border:1px solid va
       </div>
       <div style="display:flex;gap:8px">
         <a class="btn hidden" id="apkBtn" target="_blank" rel="noopener">⬇︎ التطبيق</a>
+        <button id="auditBtn" title="سجل العمليات">📜 السجل</button>
+        <button id="pwBtn" title="تغيير كلمة المرور">🔑</button>
         <button id="logoutBtn" title="خروج">خروج</button>
       </div>
     </header>
@@ -190,8 +210,8 @@ select{font:inherit;color:var(--text);background:var(--card);border:1px solid va
     </section>
 
     <form class="toolbar" id="addForm">
-      <input id="newName" placeholder="اسم مستخدم جديد…" maxlength="40" autocomplete="off">
-      <button class="primary" type="submit">＋ إضافة</button>
+      <input id="newName" placeholder="اسم مشترك جديد…" maxlength="40" autocomplete="off">
+      <button class="primary" type="submit">＋ مشترك جديد</button>
     </form>
 
     <div class="users" id="users"></div>
@@ -244,17 +264,71 @@ select{font:inherit;color:var(--text);background:var(--card);border:1px solid va
   </div>
 </dialog>
 
+<!-- Subscription dialog: new subscriber, or renew / edit an existing one -->
+<dialog id="subDlg">
+  <form class="dlg" id="subForm" method="dialog">
+    <h2 id="subTitle">مشترك جديد</h2>
+    <div class="field" id="subNameField"><label for="subName">الاسم</label><input id="subName" maxlength="40" autocomplete="off" required></div>
+    <div class="field">
+      <label id="durLabel">مدة الاشتراك</label>
+      <div class="picks" id="durPicks"></div>
+      <div class="picks hidden" id="fromPicks" style="margin-top:8px">
+        <button type="button" data-from="end" class="on">تُضاف إلى المدة المتبقية</button>
+        <button type="button" data-from="now">تبدأ من الآن</button>
+      </div>
+    </div>
+    <div class="field">
+      <label id="quotaLabel">حجم البيانات</label>
+      <div class="picks" id="quotaPicks"></div>
+    </div>
+    <label class="check hidden" id="resetRow"><input type="checkbox" id="subReset"> تصفير الاستهلاك (يبدأ العدّ من صفر)</label>
+    <label class="check" id="dzRow"><input type="checkbox" id="subDZ"> 🇩🇿 تفعيل خادم الجزائر</label>
+    <div class="summary" id="subSummary"></div>
+    <div class="err" id="subErr"></div>
+    <div class="row">
+      <button type="button" id="subCancel">إلغاء</button>
+      <button type="submit" class="primary" id="subSave">حفظ</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Change password -->
+<dialog id="pwDlg">
+  <form class="dlg" id="pwForm" method="dialog">
+    <h2>تغيير كلمة مرور اللوحة</h2>
+    <div class="hint">بعد التغيير تُغلق كل الجلسات المفتوحة على كل الأجهزة، وتسجّل الدخول من جديد.</div>
+    <div class="field"><label for="pwCur">كلمة المرور الحالية</label><input id="pwCur" type="password" autocomplete="current-password" dir="ltr" required></div>
+    <div class="field"><label for="pwNew">كلمة المرور الجديدة (12 حرفاً على الأقل)</label><input id="pwNew" type="password" autocomplete="new-password" dir="ltr" minlength="12" required></div>
+    <div class="err" id="pwErr"></div>
+    <div class="row"><button type="button" id="pwCancel">إلغاء</button><button type="submit" class="primary">تغيير</button></div>
+  </form>
+</dialog>
+
+<!-- Audit log -->
+<dialog id="auditDlg">
+  <div class="dlg">
+    <h2>سجل العمليات</h2>
+    <div class="hint">كل دخول وكل تغيير على المشتركين، مع الوقت والعنوان.</div>
+    <div class="audit" id="auditList"></div>
+    <div class="row"><button type="button" class="primary" id="auditClose">إغلاق</button></div>
+  </div>
+</dialog>
+
 <div class="toast" id="toast"></div>
 
 <script>
 const API = "https://91-98-86-183.sslip.io";
-const LS_KEY = "yashPanelToken";
+const LS_KEY = "yashPanelSession";
+// The old long-lived admin token is no longer accepted; forget it if present.
+try { localStorage.removeItem("yashPanelToken"); } catch {}
 const $ = (id) => document.getElementById(id);
 
 const store = {
-  get(){ try { return localStorage.getItem(LS_KEY) || ""; } catch { return ""; } },
-  set(v){ try { localStorage.setItem(LS_KEY, v); } catch {} },
-  clear(){ try { localStorage.removeItem(LS_KEY); } catch {} },
+  // sessionStorage: the session dies with the browser tab, and the server
+  // expires it after 12 hours anyway.
+  get(){ try { return sessionStorage.getItem(LS_KEY) || ""; } catch { return ""; } },
+  set(v){ try { sessionStorage.setItem(LS_KEY, v); } catch {} },
+  clear(){ try { sessionStorage.removeItem(LS_KEY); } catch {} },
 };
 let token = store.get();
 let users = [];
@@ -296,7 +370,7 @@ async function api(path, opts = {}){
     ...opts,
     headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) },
   });
-  if (res.status === 401){ logout("كلمة المرور غير صحيحة"); throw new Error("unauthorized"); }
+  if (res.status === 401){ endSession("انتهت الجلسة، سجّل الدخول من جديد"); throw new Error("unauthorized"); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || ("HTTP " + res.status));
   return body;
@@ -309,20 +383,34 @@ function showLogin(err = ""){
   $("loginErr").textContent = err;
   $("tokenInput").focus();
 }
-function logout(err){ token = ""; store.clear(); showLogin(err || ""); }
+function endSession(err){ token = ""; store.clear(); showLogin(err || ""); }
+async function logout(){
+  try { await fetch(API + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } }); } catch {}
+  endSession("");
+}
 
 async function login(){
-  const v = $("tokenInput").value.trim();
-  if (!v) return;
-  token = v;
+  const pw = $("tokenInput").value;
+  if (!pw) return;
   $("loginBtn").disabled = true; $("loginErr").textContent = "";
   try {
-    await api("/api/server");
+    const res = await fetch(API + "/api/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pw }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok){
+      let msg = body.error || ("HTTP " + res.status);
+      if (typeof body.attemptsLeft === "number") msg += body.attemptsLeft > 0 ? ` — بقيت ${body.attemptsLeft} محاولات` : "";
+      $("loginErr").textContent = msg;
+      return;
+    }
+    token = body.token;
     store.set(token);
     $("tokenInput").value = "";
     start();
   } catch (e) {
-    if (e.message !== "unauthorized") $("loginErr").textContent = "تعذّر الاتصال بالسيرفر: " + e.message;
+    $("loginErr").textContent = "تعذّر الاتصال بالسيرفر: " + e.message;
   } finally { $("loginBtn").disabled = false; }
 }
 
@@ -440,12 +528,136 @@ async function loadDZ(day){
   } catch (e) { if (e.message !== "unauthorized") toast("خطأ: " + e.message); }
 }
 
+// ----- Subscriptions -----
+const DAY = 86400;
+const DURATIONS = [["24 ساعة", DAY], ["3 أيام", 3*DAY], ["7 أيام", 7*DAY], ["10 أيام", 10*DAY], ["شهر", 30*DAY], ["3 أشهر", 90*DAY], ["بلا حد", 0]];
+const QUOTAS = [["غير محدود", 0], ["5 GB", 5], ["10 GB", 10], ["20 GB", 20], ["50 GB", 50], ["100 GB", 100]];
+function fmtLeft(sec){
+  if (sec <= 0) return "انتهى";
+  const d = Math.floor(sec / DAY), h = Math.floor(sec % DAY / 3600), m = Math.floor(sec % 3600 / 60);
+  if (d >= 1) return `${d} يوم${h ? " و" + h + " س" : ""}`;
+  if (h >= 1) return `${h} ساعة${m ? " و" + m + " د" : ""}`;
+  return `${Math.max(1, m)} دقيقة`;
+}
+function fmtDate(iso){
+  try { return new Date(iso).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso; }
+}
+function planHtml(u){
+  if (!("status" in u)) return "";
+  let time;
+  if (!u.expiresAt) time = `<div class="lbl"><span>⏳ المدة</span><b>بلا نهاية</b></div>`;
+  else {
+    const left = u.remainingSec || 0;
+    const created = new Date(u.createdAt).getTime(), end = new Date(u.expiresAt).getTime();
+    const pct = Math.max(0, Math.min(100, left * 1000 / Math.max(1, end - created) * 100));
+    const cls = left <= 0 ? "bad" : left < DAY ? "warn" : "";
+    time = `<div class="lbl"><span>⏳ ${left > 0 ? "متبقٍّ " + fmtLeft(left) : "انتهى"}</span><span title="${esc(fmtDate(u.expiresAt))}">${esc(fmtDate(u.expiresAt))}</span></div>
+      <div class="bar"><i class="${cls}" style="width:${pct}%"></i></div>`;
+  }
+  let data;
+  if (!u.quotaBytes) data = `<div class="lbl"><span>📶 الحجم</span><b>غير محدود · استُهلك ${fmtBytes(u.used)}</b></div>`;
+  else {
+    const pct = Math.min(100, u.used / u.quotaBytes * 100);
+    const cls = pct >= 100 ? "bad" : pct >= 90 ? "warn" : "";
+    data = `<div class="lbl"><span>📶 ${fmtBytes(u.used)} من ${fmtBytes(u.quotaBytes)}</span><span>${pct.toFixed(0)}%</span></div>
+      <div class="bar"><i class="${cls}" style="width:${pct}%"></i></div>`;
+  }
+  return `<div class="plan"><div>${time}</div><div>${data}</div></div>`;
+}
+
+let subUser = null, subDur = null, subQuota = null, subFrom = "end", subAddQuota = false;
+function pickRow(boxId, items, current, onPick, customLabel){
+  const box = $(boxId);
+  box.innerHTML = items.map(([label, v]) => `<button type="button" data-v="${v}" class="${current === v ? "on" : ""}">${label}</button>`).join("")
+    + `<input type="number" min="1" step="1" placeholder="${customLabel}" data-custom="1">`;
+  box.onclick = (e) => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    box.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    box.querySelector("input").value = "";
+    onPick(Number(b.dataset.v));
+  };
+  box.querySelector("input").oninput = (e) => {
+    box.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+    const n = Number(e.target.value);
+    onPick(n > 0 ? n : null, true);
+  };
+}
+function openSub(u){
+  subUser = u || null;
+  const renew = !!u;
+  $("subTitle").textContent = renew ? `تجديد / تعديل — ${u.name}` : "مشترك جديد";
+  $("subNameField").classList.toggle("hidden", renew);
+  $("subName").required = !renew;
+  $("dzRow").classList.toggle("hidden", renew);
+  $("resetRow").classList.toggle("hidden", !renew);
+  $("fromPicks").classList.toggle("hidden", !renew);
+  $("durLabel").textContent = renew ? "إضافة مدة (اختياري)" : "مدة الاشتراك";
+  $("quotaLabel").textContent = renew ? (u.quotaBytes ? "حجم البيانات: إضافة أو تغيير (اختياري)" : "حجم البيانات: تغيير (اختياري)") : "حجم البيانات";
+  $("subErr").textContent = ""; $("subReset").checked = false; $("subDZ").checked = false;
+  subDur = renew ? null : 30 * DAY; subQuota = renew ? null : 0; subFrom = "end"; subAddQuota = false;
+  pickRow("durPicks", DURATIONS, subDur, (v, custom) => { subDur = v == null ? null : custom ? v * DAY : v; updateSummary(); }, "أيام");
+  const qItems = renew && u.quotaBytes ? [["+5 GB", -5], ["+10 GB", -10], ["+20 GB", -20], ...QUOTAS] : QUOTAS;
+  pickRow("quotaPicks", qItems, subQuota, (v) => { subAddQuota = v != null && v < 0; subQuota = v == null ? null : Math.abs(v); updateSummary(); }, "GB");
+  $("fromPicks").onclick = (e) => {
+    const b = e.target.closest("button[data-from]"); if (!b) return;
+    subFrom = b.dataset.from;
+    $("fromPicks").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    updateSummary();
+  };
+  $("subReset").onchange = updateSummary;
+  updateSummary();
+  $("subDlg").showModal();
+  if (!renew) { $("subName").value = $("newName").value.trim(); $("subName").focus(); }
+}
+function updateSummary(){
+  const parts = [];
+  const now = Date.now();
+  if (subDur != null){
+    if (subDur === 0) parts.push("بلا تاريخ انتهاء");
+    else {
+      const base = subUser && subFrom === "end" && subUser.expiresAt && new Date(subUser.expiresAt) > now ? new Date(subUser.expiresAt).getTime() : now;
+      parts.push("ينتهي " + fmtDate(new Date(base + subDur * 1000).toISOString()));
+    }
+  } else if (subUser) parts.push("المدة بلا تغيير");
+  if (subQuota != null){
+    if (subAddQuota) parts.push(`+${subQuota} GB (المجموع ${fmtBytes((subUser.quotaBytes || 0) + subQuota * 1073741824)})`);
+    else parts.push(subQuota === 0 ? "حجم غير محدود" : `حجم ${subQuota} GB`);
+  } else if (subUser) parts.push("الحجم بلا تغيير");
+  if (subUser && $("subReset").checked) parts.push("تصفير الاستهلاك");
+  $("subSummary").textContent = parts.join(" · ");
+}
+async function saveSub(){
+  $("subErr").textContent = "";
+  try {
+    if (!subUser){
+      const name = $("subName").value.trim();
+      if (!name){ $("subErr").textContent = "اكتب الاسم"; return; }
+      if (subDur == null || subQuota == null){ $("subErr").textContent = "اختر المدة والحجم"; return; }
+      const u = await api("/api/users", { method: "POST", body: JSON.stringify({ name, dz: $("subDZ").checked, durationSec: subDur, quotaGB: subQuota }) });
+      $("subDlg").close(); $("newName").value = "";
+      toast("تمت الإضافة"); await refresh(); openQR(u);
+      return;
+    }
+    const renew = { from: subFrom, resetUsed: $("subReset").checked };
+    if (subDur != null) renew.durationSec = subDur;
+    if (subQuota != null){ if (subAddQuota) renew.addQuotaGB = subQuota; else renew.quotaGB = subQuota; }
+    if (subDur == null && subQuota == null && !renew.resetUsed){ $("subErr").textContent = "لم تختر أي تغيير"; return; }
+    await api(`/api/users/${subUser.id}`, { method: "PATCH", body: JSON.stringify({ renew }) });
+    $("subDlg").close();
+    toast("تم التجديد — يعود الاتصال خلال 30 ثانية");
+    await refresh();
+  } catch (e) { if (e.message !== "unauthorized") $("subErr").textContent = e.message; }
+}
+
 function renderUsers(){
   const box = $("users");
   if (!users.length){ box.innerHTML = `<div class="card empty">لا يوجد مستخدمون بعد</div>`; return; }
   box.innerHTML = users.map(u => {
     const active = u.lastActive && (Date.now() - new Date(u.lastActive)) < 120000;
-    const badge = !u.enabled ? `<span class="badge off">موقوف</span>`
+    const st = u.status || (u.enabled ? "active" : "disabled");
+    const badge = st === "disabled" ? `<span class="badge off">موقوف</span>`
+      : st === "expired" ? `<span class="badge exp">⛔ انتهى الاشتراك</span>`
+      : st === "quota" ? `<span class="badge exp">⛔ انتهى الحجم</span>`
       : active ? `<span class="badge ok">متصل</span>` : `<span class="badge idle">${esc(ago(u.lastActive))}</span>`;
     const hasDZ = "dz" in u; // API v17+
     const dzBadge = !hasDZ || !u.enabled ? ""
@@ -463,10 +675,12 @@ function renderUsers(){
           <span>الكل <b>${fmtBytes(u.totalUp + u.totalDown)}</b></span>
           ${hasDZ && (u.dz || u.dzToday) ? `<span>🇩🇿 اليوم <b>${fmtBytes(u.dzToday)}</b></span>` : ""}
         </div>
+        ${planHtml(u)}
         ${u.dzBlock ? `<div class="meta" style="color:var(--danger)">سبب إيقاف DZ: ${esc(REASON_AR[u.dzBlock.reason] || u.dzBlock.reason)} · ${esc(ago(u.dzBlock.at))}${u.dzBlock.until ? " · يعود تلقائياً بعد منتصف الليل" : ""}</div>` : ""}
       </div>
       <div class="spark" title="آخر 7 أيام" dir="ltr">${bars}</div>
       <div class="actions">
+        ${"status" in u ? `<button class="small primary" data-act="renew">⏳ تجديد / تعديل</button>` : ""}
         <button class="small" data-act="copycode">نسخ الرمز</button>
         <button class="small" data-act="qr">QR</button>
         <button class="small" data-act="rename">إعادة تسمية</button>
@@ -486,6 +700,7 @@ async function act(id, action){
   const u = users.find(x => x.id === id); if (!u) return;
   try {
     if (action === "qr") return openQR(u);
+    if (action === "renew") return openSub(u);
     if (action === "copycode") return copyText(`رمز EasyGo الخاص بك: ${codeOf(u)}`, "تم نسخ الرمز");
     if (action === "rename"){
       const n = prompt("الاسم الجديد:", u.name); if (!n || n.trim() === u.name) return;
@@ -551,14 +766,28 @@ function openQR(u){ qrUser = u; qrMode = "code"; $("qrTitle").textContent = u.na
 $("loginBtn").onclick = login;
 $("tokenInput").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
 $("logoutBtn").onclick = () => logout();
-$("addForm").onsubmit = async (e) => {
+$("addForm").onsubmit = (e) => { e.preventDefault(); openSub(null); };
+$("subForm").onsubmit = (e) => { e.preventDefault(); saveSub(); };
+$("subCancel").onclick = () => $("subDlg").close();
+$("pwBtn").onclick = () => { $("pwCur").value = ""; $("pwNew").value = ""; $("pwErr").textContent = ""; $("pwDlg").showModal(); };
+$("pwCancel").onclick = () => $("pwDlg").close();
+$("pwForm").onsubmit = async (e) => {
   e.preventDefault();
-  const name = $("newName").value.trim(); if (!name) return;
   try {
-    const u = await api("/api/users", { method: "POST", body: JSON.stringify({ name }) });
-    $("newName").value = ""; toast("تمت الإضافة"); await refresh(); openQR(u);
-  } catch (err) { if (err.message !== "unauthorized") toast("خطأ: " + err.message); }
+    await api("/api/password", { method: "POST", body: JSON.stringify({ current: $("pwCur").value, new: $("pwNew").value }) });
+    $("pwDlg").close(); endSession("تغيّرت كلمة المرور. سجّل الدخول بالكلمة الجديدة.");
+  } catch (err) { if (err.message !== "unauthorized") $("pwErr").textContent = err.message; }
 };
+const AUDIT_AR = { login: "دخول", login_failed: "❌ محاولة دخول خاطئة", logout: "خروج", password_changed: "🔑 تغيير كلمة المرور", user_created: "➕ إضافة مشترك", user_updated: "✏️ تعديل مشترك", user_deleted: "🗑 حذف مشترك", status: "🔄 تغيّر حالة" };
+$("auditBtn").onclick = async () => {
+  $("auditList").innerHTML = "…"; $("auditDlg").showModal();
+  try {
+    const list = await api("/api/audit");
+    const names = Object.fromEntries(users.map(u => [u.id, u.name]));
+    $("auditList").innerHTML = list.length ? list.map(e => `<div><b>${esc(AUDIT_AR[e.action] || e.action)}</b>${e.target ? " · " + esc(names[e.target] || e.target) : ""} · <span class="sub">${esc(ago(e.at))} · ${esc(e.ip)}</span>${e.detail ? `<div class="sub" dir="auto">${esc(e.detail)}</div>` : ""}</div>`).join("") : `<div class="sub">لا شيء بعد</div>`;
+  } catch (err) { if (err.message !== "unauthorized") $("auditList").textContent = err.message; }
+};
+$("auditClose").onclick = () => $("auditDlg").close();
 $("users").addEventListener("click", e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   act(b.closest(".user").dataset.id, b.dataset.act);
