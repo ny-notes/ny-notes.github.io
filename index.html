@@ -88,7 +88,39 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 .toast.show{opacity:1}
 .hidden{display:none!important}
+/* Raspberry Pi + police */
+.panel{padding:14px 16px;margin-bottom:14px}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.panel-title{font-weight:700;font-size:16px}
+.panel-btns{display:flex;gap:6px;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.kv > div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.kv .k{color:var(--muted);font-size:12px}
+.kv .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv .v.bad{color:var(--danger)} .kv .v.good{color:var(--ok)} .kv .v.warn{color:var(--warn)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px}
+.chip.active{border-color:var(--ok);color:var(--ok)}
+.chip button{padding:1px 7px;border-radius:999px;font-size:12px;border:none;background:transparent;color:var(--muted)}
+.chip button:hover{color:var(--danger)}
+.logline{font-size:13px;color:var(--muted);margin-top:8px;display:flex;flex-direction:column;gap:3px}
+.logline .bad{color:var(--danger)} .logline .good{color:var(--ok)}
+.alert{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:10px}
+details summary{cursor:pointer;font-weight:600;list-style:none}
+details summary::-webkit-details-marker{display:none}
+.events{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.event{font-size:13px;border-inline-start:3px solid var(--danger);padding:4px 10px;background:var(--bg);border-radius:6px}
+.event.unblock{border-color:var(--ok)} .event.quota{border-color:var(--warn)}
+.badge.dz{background:var(--ok-soft);color:var(--ok)}
+.badge.dzoff{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.badge.dzblock{background:var(--danger-soft);color:var(--danger)}
+.dzlist{max-height:50vh;overflow:auto;margin-top:10px;font:12px/1.5 ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
+.dzlist div{padding:3px 0;border-bottom:1px solid var(--line);word-break:break-all}
+select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.field{margin-top:10px}
+.field label{font-size:13px;color:var(--muted);display:block;margin-bottom:5px}
 @media (max-width:680px){
+  .kv{grid-template-columns:repeat(2,1fr)}
   .stats{grid-template-columns:repeat(2,1fr)}
   .user{grid-template-columns:1fr}
   .spark{justify-content:flex-start}
@@ -129,6 +161,34 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <div class="card stat"><div class="k">المجموع الكلي</div><div class="v" id="sTotal">–</div></div>
     </section>
 
+    <!-- Raspberry Pi (Algerian exit) -->
+    <section class="card panel hidden" id="piCard">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">🇩🇿 الراسبيري · المخرج الجزائري</div>
+          <div class="sub" id="piLine"><span class="dot"></span>…</div>
+        </div>
+        <div class="panel-btns">
+          <button class="small" id="piWifiBtn" type="button">＋ شبكة Wi-Fi</button>
+          <button class="small" id="piRestartBtn" type="button">إعادة تشغيل الجسر</button>
+          <button class="small danger" id="piRebootBtn" type="button">إعادة تشغيل الراسبيري</button>
+        </div>
+      </div>
+      <div class="kv" id="piKv"></div>
+      <div class="alert hidden" id="piAlert"></div>
+      <div class="chips" id="piWifi"></div>
+      <div class="logline" id="piLog"></div>
+    </section>
+
+    <!-- Police -->
+    <section class="card panel hidden" id="policeCard">
+      <details id="policeDetails">
+        <summary>🚓 حماية العنوان الجزائري · <span id="policeSum" class="sub"></span></summary>
+        <div class="hint" id="policeRules"></div>
+        <div class="events" id="policeList"></div>
+      </details>
+    </section>
+
     <form class="toolbar" id="addForm">
       <input id="newName" placeholder="اسم مستخدم جديد…" maxlength="40" autocomplete="off">
       <button class="primary" type="submit">＋ إضافة</button>
@@ -154,6 +214,33 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button type="button" id="qrCopy">نسخ</button>
       <button type="button" class="primary" id="qrClose">إغلاق</button>
     </div>
+  </div>
+</dialog>
+
+<!-- Wi-Fi dialog -->
+<dialog id="wifiDlg">
+  <form class="dlg" id="wifiForm" method="dialog">
+    <h2>إضافة شبكة Wi-Fi للراسبيري</h2>
+    <div class="hint">تُحفظ الشبكة في الراسبيري ويتصل بها تلقائياً حين تكون في مداها، وتبقى الشبكة الحالية محفوظة. أضِف الشبكة الجديدة <b>قبل</b> نقل الراسبيري أو قبل تغيير كلمة مرور الراوتر، فبعدها لن يستطيع الاتصال بنا. لتغيير كلمة مرور شبكة محفوظة، أدخل اسمها نفسه مع كلمة المرور الجديدة.</div>
+    <div class="field"><label for="wifiSsid">اسم الشبكة (SSID) — بالحروف الكبيرة والصغيرة كما هي</label><input id="wifiSsid" maxlength="32" dir="ltr" autocomplete="off" required></div>
+    <div class="field"><label for="wifiPass">كلمة المرور (اتركها فارغة إن كانت الشبكة مفتوحة)</label><input id="wifiPass" type="password" maxlength="63" dir="ltr" autocomplete="off"></div>
+    <div class="err" id="wifiErr"></div>
+    <div class="row">
+      <button type="button" id="wifiCancel">إلغاء</button>
+      <button type="submit" class="primary">حفظ في الراسبيري</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- DZ log dialog -->
+<dialog id="dzDlg">
+  <div class="dlg">
+    <h2 id="dzTitle"></h2>
+    <div class="hint">كل ما فتحه هذا الزبون عبر العنوان الجزائري (المواقع الجزائرية فقط؛ الباقي يخرج من ألمانيا). يُحفظ 90 يوماً.</div>
+    <select id="dzDay"></select>
+    <div class="sub" id="dzCount" style="margin-top:8px"></div>
+    <div class="dzlist" id="dzList"></div>
+    <div class="row"><button type="button" class="primary" id="dzClose">إغلاق</button></div>
   </div>
 </dialog>
 
@@ -245,6 +332,9 @@ async function refresh(){
     users = list;
     renderServer(srv);
     renderUsers();
+    // Newer API only (v17+): hide the sections quietly on an older server.
+    api("/api/pi").then(renderPi).catch(() => $("piCard").classList.add("hidden"));
+    api("/api/police").then(renderPolice).catch(() => $("policeCard").classList.add("hidden"));
   } catch (e) {
     if (e.message !== "unauthorized"){
       $("serverLine").innerHTML = `<span class="dot off"></span>تعذّر الاتصال: ${esc(e.message)}`;
@@ -265,6 +355,91 @@ function renderServer(s){
   if (s.apkAvailable){ a.href = s.apkUrl; a.classList.remove("hidden"); } else a.classList.add("hidden");
 }
 
+// ----- Raspberry Pi -----
+const CMD_AR = { "restart-bridge": "إعادة تشغيل الجسر", "reboot": "إعادة تشغيل الراسبيري", "wifi-add": "حفظ شبكة", "wifi-remove": "حذف شبكة", "guard-reload": "إعادة تطبيق الحماية" };
+function dur(sec){
+  if (sec < 3600) return `${Math.round(sec/60)} دقيقة`;
+  if (sec < 86400) return `${Math.round(sec/3600)} ساعة`;
+  return `${Math.round(sec/86400)} يوم`;
+}
+function renderPi(p){
+  const card = $("piCard");
+  if (!p.configured){ card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const s = p.status || {};
+  const tunnelOk = p.online && s.bridge === "active" && s.tunnels > 0;
+  $("piLine").innerHTML = !p.lastSeen ? `<span class="dot off"></span>لم يتصل بعد`
+    : p.online ? `<span class="dot ${tunnelOk ? "on" : "off"}"></span>${tunnelOk ? "يعمل والزبائن يخرجون عبره" : "متصل لكن الجسر لا يعمل"} · آخر إشارة ${esc(ago(p.lastSeen))}`
+    : `<span class="dot off"></span>غير متصل منذ ${esc(ago(p.lastSeen).replace("قبل ",""))} — تأكد من الكهرباء والإنترنت في البيت`;
+  const w = s.wifi || {};
+  const sig = w.signal || 0;
+  const temp = s.tempC || 0;
+  const thr = s.throttled || "";
+  const power = !thr ? "–" : thr === "0x0" ? "سليمة" : "ضعيفة!";
+  const kv = [
+    ["الحرارة", temp ? temp + "°" : "–", temp >= 75 ? "bad" : temp >= 65 ? "warn" : ""],
+    ["الشبكة", w.ssid ? `${w.ssid}` : (s.iface === "eth0" ? "كابل" : "–"), ""],
+    ["قوة الإشارة", w.ssid ? sig + "%" : "–", !w.ssid ? "" : sig < 35 ? "bad" : sig < 55 ? "warn" : "good"],
+    ["الجسر", s.bridge === "active" ? (s.tunnels > 0 ? "متصل" : "بدون نفق") : (s.bridge || "–"), tunnelOk ? "good" : p.lastSeen ? "bad" : ""],
+    ["الذاكرة المتاحة", s.memAvail ? fmtBytes(s.memAvail) : "–", ""],
+    ["المساحة الحرة", s.diskFree ? fmtBytes(s.diskFree) : "–", ""],
+    ["يعمل منذ", s.uptimeSec ? dur(s.uptimeSec) : "–", ""],
+    ["الكهرباء", power, thr && thr !== "0x0" ? "bad" : thr ? "good" : ""],
+    ["IP البيت", s.publicIp || "–", ""],
+    ["IP المحلي", s.lanIp || "–", ""],
+    ["الحماية", s.guard ? (s.guard.startsWith("on") ? "مفعّلة · " + (s.guard.match(/cap=(\S+)/)||[,""])[1].replace("mbit"," Mbit") : s.guard) : "–", s.guard && s.guard.startsWith("on") ? "good" : "bad"],
+    ["حمل المعالج", s.load ? s.load[0] : "–", ""],
+  ];
+  $("piKv").innerHTML = kv.map(([k, v, c]) => `<div><div class="k">${k}</div><div class="v ${c}" dir="auto" title="${esc(v)}">${esc(v)}</div></div>`).join("");
+  const alerts = [];
+  if (thr && thr !== "0x0") alerts.push("⚡ الراسبيري يشتكي من ضعف الكهرباء: استعمل الشاحن الأصلي 27W (5V/5A).");
+  if (temp >= 75) alerts.push("🌡️ الحرارة مرتفعة: ضع الراسبيري في مكان مهوّى.");
+  if (w.ssid && sig < 35) alerts.push("📶 إشارة الـ Wi-Fi ضعيفة: قرّب الراسبيري من الراوتر أو استعمل كابل.");
+  $("piAlert").innerHTML = alerts.map(esc).join("<br>");
+  $("piAlert").classList.toggle("hidden", !alerts.length);
+  const saved = w.saved || [];
+  $("piWifi").innerHTML = saved.length ? `<span class="sub">الشبكات المحفوظة:</span>` + saved.map(n =>
+    `<span class="chip ${n.active ? "active" : ""}" dir="auto">${n.active ? "● " : ""}${esc(n.ssid)}${n.active || saved.length < 2 ? "" : `<button type="button" data-ssid="${esc(n.ssid)}" title="حذف">✕</button>`}</span>`).join("") : "";
+  const lines = [];
+  for (const c of p.pending || []) lines.push(`⏳ ${esc(CMD_AR[c.type] || c.type)}${c.ssid ? " «" + esc(c.ssid) + "»" : ""} — بانتظار الراسبيري (حتى 20 ثانية)`);
+  for (const r of (p.results || []).slice(0, 3)) lines.push(`<span class="${r.ok ? "good" : "bad"}">${r.ok ? "✓" : "✗"}</span> ${esc(CMD_AR[r.type] || r.type)}: <span dir="auto">${esc(r.msg)}</span> · ${esc(ago(r.at))}`);
+  $("piLog").innerHTML = lines.map(l => `<div>${l}</div>`).join("");
+}
+async function piCmd(body, okMsg){
+  try {
+    await api("/api/pi/command", { method: "POST", body: JSON.stringify(body) });
+    toast(okMsg || "أُرسل الأمر — يُنفَّذ خلال 20 ثانية");
+    refresh(); setTimeout(refresh, 25000);
+  } catch (e) { if (e.message !== "unauthorized") toast("خطأ: " + e.message); }
+}
+
+// ----- Police -----
+const REASON_AR = { scan: "فحص عناوين كثيرة", portscan: "فحص منافذ", flood: "اتصالات كثيرة جداً", mail: "محاولة إرسال بريد (سبام)", login: "محاولات دخول لخوادم", quota: "تجاوز الحد اليومي", unblock: "رُفع الإيقاف" };
+function renderPolice(p){
+  $("policeCard").classList.remove("hidden");
+  const blocked = users.filter(u => u.dzBlock).length;
+  const allowed = users.filter(u => u.dz).length;
+  $("policeSum").textContent = `${p.enabled ? "الشرطي يعمل" : "الشرطي متوقف"} · DZ مفعّل لـ ${allowed} من ${users.length}` + (blocked ? ` · ${blocked} موقوف` : "");
+  const l = p.limits || {};
+  $("policeRules").innerHTML = `يوقف الشرطي سيرفر 🇩🇿 DZ عن الزبون تلقائياً إن: حاول إرسال بريد (${l.MailPer10Min} مرات/10 د) · فتح أكثر من ${l.DestPerMin} عنواناً مختلفاً في دقيقة · فحص ${l.PortsPerHost} منافذ على جهاز واحد · فتح ${l.ConnPerMin} اتصالاً في دقيقة · حاول الدخول لخوادم ${l.LoginPer10Min} مرة/10 د. ويتوقف مؤقتاً حتى منتصف الليل إن تجاوز ${p.dzDailyGB} GB يومياً عبر الجزائر. السجل يُحفظ ${p.keepDays} يوماً. البريد ممنوع دائماً لكل الزبائن.`;
+  const ev = p.events || [];
+  $("policeList").innerHTML = ev.length ? ev.map(e => `<div class="event ${esc(e.reason)}"><b>${esc(e.name)}</b> · ${esc(REASON_AR[e.reason] || e.reason)} · ${esc(ago(e.at))}<div class="sub" dir="ltr" style="text-align:right">${esc(e.detail)}</div></div>`).join("")
+    : `<div class="sub">لا توجد مخالفات حتى الآن ✓</div>`;
+}
+
+// ----- DZ log -----
+let dzUser = null;
+async function loadDZ(day){
+  try {
+    const r = await api(`/api/users/${dzUser.id}/dzlog` + (day ? `?day=${day}` : ""));
+    const days = r.days && r.days.length ? r.days : [r.day];
+    if (!days.includes(r.day)) days.unshift(r.day);
+    $("dzDay").innerHTML = days.map(d => `<option ${d === r.day ? "selected" : ""}>${esc(d)}</option>`).join("");
+    $("dzCount").textContent = r.total ? `${r.total} اتصال عبر الجزائر في هذا اليوم` + (r.total > 500 ? " (يظهر آخر 500)" : "") : "لا شيء في هذا اليوم";
+    $("dzList").innerHTML = (r.entries || []).map(e => `<div>${esc(e.time.slice(11))} UTC · ${esc(e.dest.replace(/^tcp:/, ""))}${e.via === "block" ? " · <b>blocked</b>" : ""}</div>`).join("");
+  } catch (e) { if (e.message !== "unauthorized") toast("خطأ: " + e.message); }
+}
+
 function renderUsers(){
   const box = $("users");
   if (!users.length){ box.innerHTML = `<div class="card empty">لا يوجد مستخدمون بعد</div>`; return; }
@@ -272,17 +447,23 @@ function renderUsers(){
     const active = u.lastActive && (Date.now() - new Date(u.lastActive)) < 120000;
     const badge = !u.enabled ? `<span class="badge off">موقوف</span>`
       : active ? `<span class="badge ok">متصل</span>` : `<span class="badge idle">${esc(ago(u.lastActive))}</span>`;
+    const hasDZ = "dz" in u; // API v17+
+    const dzBadge = !hasDZ || !u.enabled ? ""
+      : u.dzBlock ? `<span class="badge dzblock" title="${esc(REASON_AR[u.dzBlock.reason] || u.dzBlock.reason)}">🚓 DZ موقوف${u.dzBlock.until ? " لليوم" : ""}</span>`
+      : u.dz ? `<span class="badge dz">🇩🇿 DZ</span>` : `<span class="badge dzoff">بدون DZ</span>`;
     const max = Math.max(1, ...u.last7);
     const bars = u.last7.map((b, i) => `<i style="height:${Math.max(6, b / max * 100)}%" title="${fmtBytes(b)}"></i>`).join("");
     return `<div class="card user ${u.enabled ? "" : "disabled"}" data-id="${esc(u.id)}">
       <div>
-        <div class="uname">${esc(u.name)} ${badge}</div>
+        <div class="uname">${esc(u.name)} ${badge} ${dzBadge}</div>
         <div class="meta" dir="ltr" style="justify-content:flex-end"><code>${esc(codeOf(u))}</code></div>
         <div class="meta">
           <span>اليوم <b>${fmtBytes(u.todayBytes)}</b></span>
           <span>الشهر <b>${fmtBytes(u.monthBytes)}</b></span>
           <span>الكل <b>${fmtBytes(u.totalUp + u.totalDown)}</b></span>
+          ${hasDZ && (u.dz || u.dzToday) ? `<span>🇩🇿 اليوم <b>${fmtBytes(u.dzToday)}</b></span>` : ""}
         </div>
+        ${u.dzBlock ? `<div class="meta" style="color:var(--danger)">سبب إيقاف DZ: ${esc(REASON_AR[u.dzBlock.reason] || u.dzBlock.reason)} · ${esc(ago(u.dzBlock.at))}${u.dzBlock.until ? " · يعود تلقائياً بعد منتصف الليل" : ""}</div>` : ""}
       </div>
       <div class="spark" title="آخر 7 أيام" dir="ltr">${bars}</div>
       <div class="actions">
@@ -292,6 +473,9 @@ function renderUsers(){
         <button class="small" data-act="toggle">${u.enabled ? "إيقاف" : "تفعيل"}</button>
         <button class="small" data-act="reset">تصفير الاستهلاك</button>
         <button class="small" data-act="newlink">رمز جديد</button>
+        ${hasDZ ? `<button class="small" data-act="dz">${u.dz ? "🇩🇿 إيقاف DZ" : "🇩🇿 تفعيل DZ"}</button>` : ""}
+        ${hasDZ && u.dzBlock ? `<button class="small" data-act="dzunblock">رفع إيقاف DZ</button>` : ""}
+        ${hasDZ ? `<button class="small" data-act="dzlog">سجل DZ</button>` : ""}
         <button class="small danger" data-act="delete">حذف</button>
       </div>
     </div>`;
@@ -321,6 +505,20 @@ async function act(id, action){
       if (!confirm(`إنشاء رمز جديد لـ ${u.name}؟\nالرمز والروابط القديمة ستتوقف عن العمل فوراً.`)) return;
       const nu = await api(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ newLink: true }) });
       toast("تم إنشاء رمز جديد"); await refresh(); return openQR(nu);
+    }
+    if (action === "dz"){
+      if (u.dz && !confirm(`إيقاف سيرفر 🇩🇿 DZ عن ${u.name}؟\nسيختفي من تطبيقه عند تحديث الاشتراك، وتبقى سيرفرات ألمانيا.`)) return;
+      await api(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ dz: !u.dz }) });
+      toast(u.dz ? "أُوقف DZ — يختفي من التطبيق عند تحديث الاشتراك" : "فُعّل DZ — يظهر في التطبيق عند تحديث الاشتراك");
+    }
+    if (action === "dzunblock"){
+      if (!confirm(`رفع إيقاف DZ عن ${u.name}؟\nالسبب كان: ${REASON_AR[u.dzBlock.reason] || u.dzBlock.reason}\nإن تكرر يوقفه الشرطي مرة أخرى.`)) return;
+      await api(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ dzUnblock: true }) });
+      toast("رُفع الإيقاف");
+    }
+    if (action === "dzlog"){
+      dzUser = u; $("dzTitle").textContent = "سجل DZ · " + u.name; $("dzList").innerHTML = ""; $("dzCount").textContent = "…";
+      $("dzDlg").showModal(); return loadDZ("");
     }
     if (action === "delete"){
       if (!confirm(`حذف ${u.name} نهائياً؟`)) return;
@@ -369,6 +567,24 @@ $("tabCode").onclick = () => { qrMode = "code"; drawQR(); };
 $("tabDirect").onclick = () => { qrMode = "direct"; drawQR(); };
 $("tabSub").onclick = () => { qrMode = "sub"; drawQR(); };
 $("qrClose").onclick = () => $("qrDlg").close();
+$("dzClose").onclick = () => $("dzDlg").close();
+$("dzDay").onchange = () => loadDZ($("dzDay").value);
+$("piRestartBtn").onclick = () => { if (confirm("إعادة تشغيل الجسر؟ ينقطع DZ عن الزبائن لثوانٍ.")) piCmd({ type: "restart-bridge" }); };
+$("piRebootBtn").onclick = () => { if (confirm("إعادة تشغيل الراسبيري؟ ينقطع DZ عن الزبائن لدقيقة تقريباً.")) piCmd({ type: "reboot" }); };
+$("piWifiBtn").onclick = () => { $("wifiSsid").value = ""; $("wifiPass").value = ""; $("wifiErr").textContent = ""; $("wifiDlg").showModal(); $("wifiSsid").focus(); };
+$("wifiCancel").onclick = () => $("wifiDlg").close();
+$("wifiForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const ssid = $("wifiSsid").value, password = $("wifiPass").value;
+  if (!ssid.trim()) return;
+  if (password && (password.length < 8 || password.length > 63)){ $("wifiErr").textContent = "كلمة المرور بين 8 و63 حرفاً"; return; }
+  $("wifiDlg").close();
+  await piCmd({ type: "wifi-add", ssid, password }, "أُرسلت الشبكة — تُحفظ خلال 20 ثانية");
+};
+$("piWifi").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ssid]"); if (!b) return;
+  if (confirm(`حذف الشبكة «${b.dataset.ssid}» من الراسبيري؟`)) piCmd({ type: "wifi-remove", ssid: b.dataset.ssid });
+});
 $("qrCopy").onclick = () => copyText(qrMode === "code"
   ? `رمز EasyGo الخاص بك: ${codeOf(qrUser)}` : $("qrLink").textContent);
 
