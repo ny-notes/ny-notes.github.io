@@ -105,6 +105,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .chip button:hover{color:var(--danger)}
 .logline{font-size:13px;color:var(--muted);margin-top:8px;display:flex;flex-direction:column;gap:3px}
 .logline .bad{color:var(--danger)} .logline .good{color:var(--ok)}
+.netlist{display:flex;flex-direction:column;gap:6px;max-height:min(46vh,360px);overflow:auto;margin-top:8px}
+.netlist button{justify-content:flex-start;width:100%;padding:9px 12px;white-space:normal;text-align:right}
+.netlist button.sel{border-color:var(--accent);background:var(--accent-soft)}
+.netlist .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.netlist .meta{color:var(--muted);font-size:12px;white-space:nowrap;direction:ltr}
+.netlist .tag{font-size:11.5px;border-radius:999px;padding:1px 8px;background:var(--bg);color:var(--muted)}
+.netlist .tag.on{background:var(--ok-soft);color:var(--ok)}
+
 .alert{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:10px}
 details summary{cursor:pointer;font-weight:600;list-style:none}
 details summary::-webkit-details-marker{display:none}
@@ -240,14 +248,16 @@ select{font:inherit;color:var(--text);background:var(--card);border:1px solid va
 <!-- Wi-Fi dialog -->
 <dialog id="wifiDlg">
   <form class="dlg" id="wifiForm" method="dialog">
-    <h2>إضافة شبكة Wi-Fi للراسبيري</h2>
-    <div class="hint">تُحفظ الشبكة في الراسبيري ويتصل بها تلقائياً حين تكون في مداها، وتبقى الشبكة الحالية محفوظة. أضِف الشبكة الجديدة <b>قبل</b> نقل الراسبيري أو قبل تغيير كلمة مرور الراوتر، فبعدها لن يستطيع الاتصال بنا. لتغيير كلمة مرور شبكة محفوظة، أدخل اسمها نفسه مع كلمة المرور الجديدة.</div>
-    <div class="field"><label for="wifiSsid">اسم الشبكة (SSID) — بالحروف الكبيرة والصغيرة كما هي</label><input id="wifiSsid" maxlength="32" dir="ltr" autocomplete="off" required></div>
-    <div class="field"><label for="wifiPass">كلمة المرور (اتركها فارغة إن كانت الشبكة مفتوحة)</label><input id="wifiPass" type="password" maxlength="63" dir="ltr" autocomplete="off"></div>
+    <h2>شبكة Wi-Fi للراسبيري</h2>
+    <div class="alert hidden" id="wifiOffline"></div>
+    <div class="hint" id="wifiHint"></div>
+    <div class="netlist" id="wifiList"></div>
+    <div class="field hidden" id="wifiSsidField"><label for="wifiSsid">اسم الشبكة (SSID) — بالحروف الكبيرة والصغيرة كما هي</label><input id="wifiSsid" maxlength="32" dir="ltr" autocomplete="off"></div>
+    <div class="field" id="wifiPassField"><label for="wifiPass" id="wifiPassLabel">كلمة المرور</label><input id="wifiPass" type="password" maxlength="63" dir="ltr" autocomplete="off"></div>
     <div class="err" id="wifiErr"></div>
     <div class="row">
       <button type="button" id="wifiCancel">إلغاء</button>
-      <button type="submit" class="primary">حفظ في الراسبيري</button>
+      <button type="submit" class="primary" id="wifiSubmit">اتصال</button>
     </div>
   </form>
 </dialog>
@@ -444,7 +454,8 @@ function renderServer(s){
 }
 
 // ----- Raspberry Pi -----
-const CMD_AR = { "restart-bridge": "إعادة تشغيل الجسر", "reboot": "إعادة تشغيل الراسبيري", "wifi-add": "حفظ شبكة", "wifi-remove": "حذف شبكة", "guard-reload": "إعادة تطبيق الحماية" };
+let piData = null;
+const CMD_AR = { "restart-bridge": "إعادة تشغيل الجسر", "reboot": "إعادة تشغيل الراسبيري", "wifi-add": "الاتصال بشبكة", "wifi-remove": "حذف شبكة", "guard-reload": "إعادة تطبيق الحماية" };
 function dur(sec){
   if (sec < 3600) return `${Math.round(sec/60)} دقيقة`;
   if (sec < 86400) return `${Math.round(sec/3600)} ساعة`;
@@ -452,6 +463,7 @@ function dur(sec){
 }
 function renderPi(p){
   const card = $("piCard");
+  piData = p;
   if (!p.configured){ card.classList.add("hidden"); return; }
   card.classList.remove("hidden");
   const s = p.status || {};
@@ -800,15 +812,66 @@ $("dzClose").onclick = () => $("dzDlg").close();
 $("dzDay").onchange = () => loadDZ($("dzDay").value);
 $("piRestartBtn").onclick = () => { if (confirm("إعادة تشغيل الجسر؟ ينقطع DZ عن الزبائن لثوانٍ.")) piCmd({ type: "restart-bridge" }); };
 $("piRebootBtn").onclick = () => { if (confirm("إعادة تشغيل الراسبيري؟ ينقطع DZ عن الزبائن لدقيقة تقريباً.")) piCmd({ type: "reboot" }); };
-$("piWifiBtn").onclick = () => { $("wifiSsid").value = ""; $("wifiPass").value = ""; $("wifiErr").textContent = ""; $("wifiDlg").showModal(); $("wifiSsid").focus(); };
+// Wi-Fi: the Pi (agent v2) reports the networks it sees; pick one and type only its password.
+let wifiPick = null; // {ssid, secure} or "other"
+function bars(sig){ return "▂▄▆█".slice(0, 1 + Math.min(3, Math.floor((sig || 0) / 25))); }
+function openWifi(){
+  const p = piData || {}, s = p.status || {}, w = s.wifi || {};
+  const nets = w.scan || null;
+  $("wifiPass").value = ""; $("wifiSsid").value = ""; $("wifiErr").textContent = "";
+  const off = $("wifiOffline");
+  if (!p.online){
+    off.innerHTML = "⚠️ الراسبيري غير متصل الآن، فلن يصله الأمر حتى يعود للإنترنت (مثلاً بكابل إلى الراوتر).";
+  }
+  off.classList.toggle("hidden", !!p.online);
+  if (!nets){ // agent v1: no scan, type the name
+    $("wifiHint").textContent = "تُحفظ الشبكة في الراسبيري ويتصل بها حين تكون في مداها. أدخل اسمها كما هو وكلمة مرورها.";
+    $("wifiList").innerHTML = "";
+    pickWifi("other");
+  } else {
+    $("wifiHint").textContent = nets.length
+      ? "الشبكات التي يراها الراسبيري" + (p.online ? "" : " (آخر قائمة قبل انقطاعه)") + ". اختر شبكة واكتب كلمة مرورها فقط: يتصل بها فوراً، وإن كانت كلمة المرور خاطئة يرجع لشبكته الحالية."
+      : "لا يرى الراسبيري أي شبكة الآن. اكتب اسم الشبكة يدوياً.";
+    $("wifiList").innerHTML = nets.map((n, i) =>
+      `<button type="button" data-i="${i}"><span class="nm" dir="auto">${esc(n.ssid)}</span>` +
+      (n.active ? `<span class="tag on">متصل</span>` : n.saved ? `<span class="tag">محفوظة</span>` : "") +
+      (n.secure ? "" : `<span class="tag">مفتوحة</span>`) +
+      `<span class="meta">${n.secure ? "🔒 " : ""}${esc(n.band || "")} ${bars(n.signal)}</span></button>`).join("") +
+      `<button type="button" data-i="other"><span class="nm">✎ شبكة أخرى (اكتب اسمها)</span></button>`;
+    const first = nets.findIndex(n => !n.active);
+    pickWifi(first >= 0 ? nets[first] : "other");
+  }
+  $("wifiDlg").showModal();
+}
+function pickWifi(n){
+  wifiPick = n;
+  const other = n === "other";
+  const nets = ((piData || {}).status || {}).wifi?.scan || [];
+  $("wifiList").querySelectorAll("button").forEach(b =>
+    b.classList.toggle("sel", other ? b.dataset.i === "other" : nets[+b.dataset.i] === n));
+  $("wifiSsidField").classList.toggle("hidden", !other);
+  const needPass = other || n.secure;
+  $("wifiPassField").classList.toggle("hidden", !needPass);
+  $("wifiPassLabel").textContent = other ? "كلمة المرور (اتركها فارغة إن كانت الشبكة مفتوحة)" : `كلمة مرور «${n.ssid}»`;
+  $("wifiErr").textContent = "";
+  setTimeout(() => (other ? $("wifiSsid") : needPass ? $("wifiPass") : $("wifiSubmit")).focus(), 0);
+}
+$("wifiList").addEventListener("click", e => {
+  const b = e.target.closest("button[data-i]"); if (!b) return;
+  pickWifi(b.dataset.i === "other" ? "other" : ((piData || {}).status || {}).wifi.scan[+b.dataset.i]);
+});
+$("piWifiBtn").onclick = openWifi;
 $("wifiCancel").onclick = () => $("wifiDlg").close();
 $("wifiForm").onsubmit = async (e) => {
   e.preventDefault();
-  const ssid = $("wifiSsid").value, password = $("wifiPass").value;
-  if (!ssid.trim()) return;
+  const other = wifiPick === "other";
+  const ssid = other ? $("wifiSsid").value : (wifiPick || {}).ssid;
+  const password = other || (wifiPick || {}).secure ? $("wifiPass").value : "";
+  if (!ssid || !ssid.trim()){ $("wifiErr").textContent = "اختر شبكة أو اكتب اسمها"; return; }
+  if (!other && wifiPick.secure && !password){ $("wifiErr").textContent = "اكتب كلمة المرور"; $("wifiPass").focus(); return; }
   if (password && (password.length < 8 || password.length > 63)){ $("wifiErr").textContent = "كلمة المرور بين 8 و63 حرفاً"; return; }
   $("wifiDlg").close();
-  await piCmd({ type: "wifi-add", ssid, password }, "أُرسلت الشبكة — تُحفظ خلال 20 ثانية");
+  await piCmd({ type: "wifi-add", ssid, password }, (piData || {}).online ? "أُرسلت — يتصل بها الراسبيري خلال دقيقة" : "حُفظ الأمر — يُنفَّذ حين يعود الراسبيري");
 };
 $("piWifi").addEventListener("click", e => {
   const b = e.target.closest("button[data-ssid]"); if (!b) return;
